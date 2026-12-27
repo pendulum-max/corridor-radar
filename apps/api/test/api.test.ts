@@ -2,6 +2,7 @@ import request from "supertest";
 import { createApp } from "../src/app";
 import { loadEnv } from "../src/config/env";
 import { POSTGRES_MIGRATION_SQL, PostgresRepository, type PgPoolLike } from "../src/db/postgres";
+import { assertSafeWebhookUrl } from "../src/security/ssrf";
 import { SqliteRepository } from "../src/db/sqlite";
 
 function buildTestServer(apiKey = "") {
@@ -98,5 +99,28 @@ describe("@corridor-radar/api", () => {
     expect(query).toHaveBeenCalledWith(POSTGRES_MIGRATION_SQL);
     expect(await pg.ping()).toBe(true);
     await pg.close();
+  });
+
+  it("blocks localhost and private IPs via SSRF guard and sets X-Request-Id", async () => {
+    await expect(assertSafeWebhookUrl("http://localhost:8080/hook")).rejects.toThrow("localhost");
+    await expect(assertSafeWebhookUrl("http://169.254.169.254/latest")).rejects.toThrow(
+      "private IP",
+    );
+
+    const { app, repo } = buildTestServer();
+    try {
+      const live = await request(app).get("/api/v1/health/live");
+      expect(live.headers["x-request-id"]).toBeTruthy();
+
+      const blocked = await request(app).post("/api/v1/alerts").send({
+        fromCurrency: "USD",
+        toCurrency: "NGN",
+        targetRate: 1600,
+        webhookUrl: "http://127.0.0.1:9999/hook",
+      });
+      expect(blocked.status).toBe(400);
+    } finally {
+      repo.close();
+    }
   });
 });

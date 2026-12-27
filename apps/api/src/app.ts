@@ -4,9 +4,12 @@ import {
   CORRIDORS,
   CROSS_CHAIN_BRIDGES,
   HorizonFxVenueAdapter,
-  IndicativeOracleAdapter,
+  PythOracleAdapter,
   SEED_ANCHORS,
   STABLECOIN_ASSETS,
+  type AnchorProfile,
+  type FxVenueAdapter,
+  type OracleAdapter,
   type ReliabilityMetrics,
 } from "@corridor-radar/core";
 import cors from "cors";
@@ -17,6 +20,8 @@ import client from "prom-client";
 import { z } from "zod";
 import type { EnvConfig } from "./config/env";
 import type { CorridorRepository, RateAlert } from "./db/types";
+import { createRateLimiter, requestIdMiddleware } from "./middleware";
+import { assertSafeWebhookUrl } from "./security/ssrf";
 import { logger } from "./utils/logger";
 
 const sourceChainSchema = z.enum(["stellar", "base", "arbitrum", "ethereum", "polygon", "solana"]);
@@ -46,13 +51,21 @@ function safeEqual(a: string, b: string): boolean {
 export interface AppDependencies {
   config: EnvConfig;
   repo: CorridorRepository;
-  fxVenue?: HorizonFxVenueAdapter;
-  oracle?: IndicativeOracleAdapter;
+  anchors?: readonly AnchorProfile[];
+  fxVenue?: FxVenueAdapter;
+  oracle?: OracleAdapter;
 }
 
-export function createApp({ config, repo, fxVenue, oracle }: AppDependencies): express.Express {
+export function createApp({
+  config,
+  repo,
+  anchors,
+  fxVenue,
+  oracle,
+}: AppDependencies): express.Express {
+  const activeAnchors = anchors ?? SEED_ANCHORS;
   const activeVenue = fxVenue ?? new HorizonFxVenueAdapter(config.HORIZON_URL);
-  const activeOracle = oracle ?? new IndicativeOracleAdapter();
+  const activeOracle = oracle ?? new PythOracleAdapter(config.PYTH_HERMES_URL);
 
   const app = express();
   const registry = new client.Registry();
@@ -66,8 +79,15 @@ export function createApp({ config, repo, fxVenue, oracle }: AppDependencies): e
   });
 
   app.disable("x-powered-by");
+  app.use(requestIdMiddleware);
   app.use(helmet());
   app.use(cors());
+  app.use(
+    createRateLimiter({
+      windowMs: config.RATE_LIMIT_WINDOW_MS,
+      maxRequests: config.RATE_LIMIT_MAX_REQUESTS,
+    }),
+  );
   app.use(express.json({ limit: "128kb" }));
   app.use(pinoHttp({ logger, autoLogging: config.NODE_ENV !== "test" }));
 
@@ -142,7 +162,7 @@ export function createApp({ config, repo, fxVenue, oracle }: AppDependencies): e
 
     try {
       const reliabilityByAnchor = new Map<string, ReliabilityMetrics>();
-      for (const anchor of SEED_ANCHORS) {
+      for (const anchor of activeAnchors) {
         reliabilityByAnchor.set(
           anchor.id,
           repo.getReliabilityMetrics(anchor.id, anchor.baselineReliability),
@@ -158,6 +178,7 @@ export function createApp({ config, repo, fxVenue, oracle }: AppDependencies): e
           sort: sortParsed.data,
         },
         {
+          anchors: activeAnchors,
           oracle: activeOracle,
           fxVenue: activeVenue,
           reliabilityByAnchor,
@@ -184,7 +205,7 @@ export function createApp({ config, repo, fxVenue, oracle }: AppDependencies): e
   });
 
   app.get("/api/v1/anchors", (_req, res) => {
-    const anchors = SEED_ANCHORS.map((anchor) => ({
+    const anchors = activeAnchors.map((anchor) => ({
       ...anchor,
       reliability: repo.getReliabilityMetrics(anchor.id, anchor.baselineReliability),
     }));
@@ -192,7 +213,7 @@ export function createApp({ config, repo, fxVenue, oracle }: AppDependencies): e
   });
 
   app.get("/api/v1/anchors/:id", (req, res) => {
-    const anchor = SEED_ANCHORS.find((a) => a.id === String(req.params.id));
+    const anchor = activeAnchors.find((a) => a.id === String(req.params.id));
     if (!anchor) {
       res.status(404).json({ success: false, error: "Anchor not found" });
       return;
@@ -211,13 +232,22 @@ export function createApp({ config, repo, fxVenue, oracle }: AppDependencies): e
     res.json({ success: true, data: repo.listAlerts().map(redactAlert) });
   });
 
-  app.post("/api/v1/alerts", requireApiKey, (req, res, next) => {
+  app.post("/api/v1/alerts", requireApiKey, async (req, res, next) => {
     const parsed = createAlertSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({
         success: false,
         error: "Invalid alert payload",
         details: parsed.error.issues,
+      });
+      return;
+    }
+    try {
+      await assertSafeWebhookUrl(parsed.data.webhookUrl, config.ALLOW_PRIVATE_WEBHOOKS);
+    } catch (err) {
+      res.status(400).json({
+        success: false,
+        error: err instanceof Error ? err.message : "Invalid webhook URL",
       });
       return;
     }

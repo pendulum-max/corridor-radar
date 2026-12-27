@@ -11,6 +11,14 @@ const envSchema = z.object({
   SQLITE_PATH: z.string().default("./data/corridor-radar.db"),
   DATABASE_URL: z.string().optional().default(""),
   HORIZON_URL: z.string().default("https://horizon.stellar.org"),
+  PYTH_HERMES_URL: z.string().optional().default("https://hermes.pyth.network"),
+  ANCHORS_CONFIG_PATH: z.string().optional().default(""),
+  ALLOW_PRIVATE_WEBHOOKS: z
+    .string()
+    .optional()
+    .transform((v) => v?.toLowerCase() === "true" || v === "1"),
+  RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1000).default(60_000),
+  RATE_LIMIT_MAX_REQUESTS: z.coerce.number().int().min(1).default(120),
   PROBE_INTERVAL_MS: z.coerce.number().int().min(10_000).default(300_000),
   API_KEY: z.string().optional().default(""),
 });

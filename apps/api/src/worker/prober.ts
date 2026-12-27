@@ -3,10 +3,12 @@ import {
   aggregateRoutes,
   probeAnchorSep1,
   SEED_ANCHORS,
+  type AnchorProfile,
   type FxVenueAdapter,
   type OracleAdapter,
 } from "@corridor-radar/core";
 import type { CorridorRepository } from "../db/types";
+import { assertSafeWebhookUrl } from "../security/ssrf";
 import { logger } from "../utils/logger";
 
 export interface ProbeSummary {
@@ -24,8 +26,10 @@ export class AnchorProber {
     private readonly repo: CorridorRepository,
     private readonly options: {
       intervalMs: number;
+      anchors?: readonly AnchorProfile[];
       oracle?: OracleAdapter;
       fxVenue?: FxVenueAdapter;
+      allowPrivateWebhooks?: boolean;
     },
   ) {}
 
@@ -60,7 +64,8 @@ export class AnchorProber {
     let alertsTriggered = 0;
 
     try {
-      for (const anchor of SEED_ANCHORS) {
+      const anchors = this.options.anchors ?? SEED_ANCHORS;
+      for (const anchor of anchors) {
         const res = await probeAnchorSep1(anchor.domain);
         if (res.reachable) reachable += 1;
         this.repo.recordProbe({
@@ -83,6 +88,7 @@ export class AnchorProber {
         if (!best || best.effectiveRate < alert.targetRate) continue;
 
         try {
+          await assertSafeWebhookUrl(alert.webhookUrl, this.options.allowPrivateWebhooks ?? false);
           const body = JSON.stringify({
             alertId: alert.id,
             corridor: `${alert.fromCurrency}-${alert.toCurrency}`,
@@ -115,7 +121,7 @@ export class AnchorProber {
       }
 
       return {
-        anchorsProbed: SEED_ANCHORS.length,
+        anchorsProbed: (this.options.anchors ?? SEED_ANCHORS).length,
         reachable,
         alertsTriggered,
         ranAt: new Date().toISOString(),

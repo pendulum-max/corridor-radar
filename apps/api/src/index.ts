@@ -1,4 +1,5 @@
 import { createApp } from "./app";
+import { loadAnchorRegistry } from "./config/anchors";
 import { env } from "./config/env";
 import { SqliteRepository } from "./db/sqlite";
 import { logger } from "./utils/logger";
@@ -11,9 +12,14 @@ if (env.DB_DRIVER === "postgres") {
   process.exit(1);
 }
 
+const anchors = loadAnchorRegistry(env.ANCHORS_CONFIG_PATH || undefined);
 const repo = new SqliteRepository(env.SQLITE_PATH);
-const prober = new AnchorProber(repo, { intervalMs: env.PROBE_INTERVAL_MS });
-const app = createApp({ config: env, repo });
+const prober = new AnchorProber(repo, {
+  intervalMs: env.PROBE_INTERVAL_MS,
+  anchors,
+  allowPrivateWebhooks: env.ALLOW_PRIVATE_WEBHOOKS,
+});
+const app = createApp({ config: env, repo, anchors });
 
 const server = app.listen(env.PORT, () => {
   logger.info(
