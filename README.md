@@ -61,7 +61,7 @@ pnpm run dev:web   # http://localhost:3001
 Web pages:
 
 - `http://localhost:3001/` — Compare routes (`Best Value`, `Fastest`, `Most Reliable`)
-- `http://localhost:3001/anchors` — Anchor reliability, uptime %, latency, and SEP support
+- `http://localhost:3001/anchors` — Anchor reliability, uptime %, latency, SEP support, and 30-day FX spread charts
 - `http://localhost:3001/alerts` — Create and manage target-rate webhook alerts
 
 ### Docker Compose (API)
@@ -85,7 +85,8 @@ docker compose up -d --build
 | `DATABASE_URL`            | _(empty)_                     | PostgreSQL connection string (for `PostgresRepository`)             |
 | `HORIZON_URL`             | `https://horizon.stellar.org` | Horizon endpoint for strict-send path payments                      |
 | `PYTH_HERMES_URL`         | `https://hermes.pyth.network` | Pyth Hermes endpoint for live mid-market FX rates                   |
-| `ANCHORS_CONFIG_PATH`     | _(empty)_                     | Optional path to a custom JSON anchor registry                      |
+| `REFLECTOR_ORACLE_URL`    | _(empty)_                     | Optional Reflector FX oracle bridge (takes priority over Pyth)      |
+| `ANCHORS_CONFIG_PATH`     | _(empty)_                     | Optional custom JSON registry (e.g. `./config/anchors.live.json`)   |
 | `PROBE_INTERVAL_MS`       | `300000`                      | Background anchor probe interval (ms)                               |
 | `API_KEY`                 | _(empty)_                     | Optional `x-api-key` required on alert mutations                    |
 | `ALLOW_PRIVATE_WEBHOOKS`  | `false`                       | Set `true` only in isolated local dev                               |
@@ -99,19 +100,21 @@ docker compose up -d --build
 
 Full schema: [`openapi.yaml`](openapi.yaml).
 
-| Method & Path               | Description                                               |
-| --------------------------- | --------------------------------------------------------- |
-| `GET /api/v1/health/live`   | Liveness probe                                            |
-| `GET /api/v1/health/ready`  | Readiness probe (checks database connectivity)            |
-| `GET /metrics`              | Prometheus metrics (`corridor_radar_route_queries_total`) |
-| `GET /api/v1/assets`        | Supported stablecoins & cross-chain bridge options        |
-| `GET /api/v1/corridors`     | Supported remittance & FX corridors                       |
-| `GET /api/v1/routes`        | Ranked routes (`?from=&to=&amount=&sourceChain=&sort=`)   |
-| `GET /api/v1/anchors`       | All anchors with live reliability metrics                 |
-| `GET /api/v1/anchors/:id`   | Anchor details and recent probe history                   |
-| `GET /api/v1/alerts`        | List target-rate alerts (secrets redacted)                |
-| `POST /api/v1/alerts`       | Create an SSRF-guarded target-rate webhook alert          |
-| `DELETE /api/v1/alerts/:id` | Delete a target-rate alert                                |
+| Method & Path                     | Description                                               |
+| --------------------------------- | --------------------------------------------------------- |
+| `GET /api/v1/health/live`         | Liveness probe                                            |
+| `GET /api/v1/health/ready`        | Readiness probe (checks database connectivity)            |
+| `GET /metrics`                    | Prometheus metrics (`corridor_radar_route_queries_total`) |
+| `GET /api/v1/assets`              | Supported stablecoins & cross-chain bridge options        |
+| `GET /api/v1/corridors`           | Supported remittance & FX corridors                       |
+| `GET /api/v1/routes`              | Ranked routes (`?from=&to=&amount=&sourceChain=&sort=`)   |
+| `GET /api/v1/anchors`             | All anchors with live reliability metrics                 |
+| `GET /api/v1/anchors/:id`         | Anchor details and recent probe history                   |
+| `GET /api/v1/anchors/:id/history` | Anchor 30-day reliability, probe & quote history          |
+| `GET /api/v1/history`             | Corridor/anchor quote & FX spread history (`?days=30`)    |
+| `GET /api/v1/alerts`              | List target-rate alerts (secrets redacted)                |
+| `POST /api/v1/alerts`             | Create an SSRF-guarded target-rate webhook alert          |
+| `DELETE /api/v1/alerts/:id`       | Delete a target-rate alert                                |
 
 ### Example Request
 

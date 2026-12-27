@@ -53,7 +53,11 @@ export interface OracleAdapter {
 }
 ```
 
-The built-in `PythOracleAdapter` queries Pyth Hermes (`PYTH_HERMES_URL`) and falls back gracefully to `IndicativeOracleAdapter` for unsupported pairs or network errors.
+The API wires `CompositeOracleAdapter` in priority order **`Reflector → Pyth → Indicative`**:
+
+- `ReflectorOracleAdapter` (`REFLECTOR_ORACLE_URL`) supports Stellar-native FX feeds.
+- `PythOracleAdapter` (`PYTH_HERMES_URL`) queries live Pyth Hermes feeds.
+- `IndicativeOracleAdapter` provides fallback reference rates for unsupported pairs or network failures.
 
 ### `FxVenueAdapter` (`packages/core/src/venues/types.ts`)
 

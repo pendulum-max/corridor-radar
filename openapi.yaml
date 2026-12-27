@@ -98,6 +98,43 @@ paths:
           description: Anchor details
         "404":
           description: Anchor not found
+  /api/v1/anchors/{id}/history:
+    get:
+      summary: Get anchor reliability, probes, and historical quote spreads
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: days
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Anchor history
+        "404":
+          description: Anchor not found
+  /api/v1/history:
+    get:
+      summary: Query historical quote rates and FX spreads by corridor or anchor
+      parameters:
+        - name: corridor
+          in: query
+          schema:
+            type: string
+        - name: anchorId
+          in: query
+          schema:
+            type: string
+        - name: days
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Historical quote snapshots
   /api/v1/alerts:
     get:
       summary: List target-rate alerts (secrets redacted)
