@@ -1,0 +1,12 @@
+{
+  "name": "@corridor-radar/core",
+  "version": "0.1.0",
+  "description": "Shared corridor routing, oracle spread calculation, scoring, SEP-1, and Horizon adapters for corridor-radar",
+  "license": "MIT",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit"
+  }
+}
