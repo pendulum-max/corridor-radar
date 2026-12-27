@@ -1,0 +1,17 @@
+[
+  {
+    "id": "stellar-testanchor",
+    "name": "Stellar Reference Anchor (Testnet)",
+    "domain": "testanchor.stellar.org",
+    "homeUrl": "https://testanchor.stellar.org",
+    "regions": ["africa", "latam", "asia", "europe"],
+    "supportedSep": ["SEP-1", "SEP-6", "SEP-10", "SEP-12", "SEP-24", "SEP-31", "SEP-38"],
+    "depositAssets": ["USDC", "USDT0"],
+    "withdrawAssets": ["NGN", "KES", "BRL", "PHP", "USD", "EURC"],
+    "depositFee": { "fixedFee": 0.5, "percentFee": 0.002, "minAmount": 10, "maxAmount": 25000 },
+    "withdrawFee": { "fixedFee": 1.0, "percentFee": 0.004, "minAmount": 10, "maxAmount": 15000 },
+    "typicalEtaMinutes": 5,
+    "indicativeSpreadBps": 80,
+    "baselineReliability": 96
+  }
+]
