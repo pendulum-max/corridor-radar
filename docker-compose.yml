@@ -1,0 +1,15 @@
+services:
+  api:
+    build: .
+    ports:
+      - "3030:3030"
+    env_file:
+      - .env
+    environment:
+      SQLITE_PATH: /app/data/corridor-radar.db
+    volumes:
+      - corridor-radar-data:/app/data
+    restart: unless-stopped
+
+volumes:
+  corridor-radar-data:

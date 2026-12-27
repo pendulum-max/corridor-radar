@@ -1,0 +1,125 @@
+openapi: 3.1.0
+info:
+  title: corridor-radar API
+  version: 0.1.0
+  description: >
+    Skyscanner for Cross-Border Cash on Stellar — agent-ready REST API comparing
+    net amount received, oracle FX spreads (bps), settlement speed, and anchor reliability.
+servers:
+  - url: http://localhost:3030
+security:
+  - {}
+  - ApiKeyAuth: []
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: x-api-key
+paths:
+  /api/v1/health/live:
+    get:
+      summary: Liveness probe
+      responses:
+        "200":
+          description: Alive
+  /api/v1/health/ready:
+    get:
+      summary: Readiness probe
+      responses:
+        "200":
+          description: Ready
+        "503":
+          description: Database unavailable
+  /metrics:
+    get:
+      summary: Prometheus metrics
+      responses:
+        "200":
+          description: Prometheus exposition format
+  /api/v1/assets:
+    get:
+      summary: List supported stablecoins and cross-chain bridges
+      responses:
+        "200":
+          description: Assets and bridge options
+  /api/v1/corridors:
+    get:
+      summary: List supported remittance and FX corridors
+      responses:
+        "200":
+          description: Corridors
+  /api/v1/routes:
+    get:
+      summary: Compare and rank routes for a corridor and amount
+      parameters:
+        - name: from
+          in: query
+          schema:
+            type: string
+        - name: to
+          in: query
+          schema:
+            type: string
+        - name: amount
+          in: query
+          schema:
+            type: number
+        - name: sourceChain
+          in: query
+          schema:
+            type: string
+            enum: [stellar, base, arbitrum, ethereum, polygon, solana]
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [best_value, fastest, most_reliable]
+      responses:
+        "200":
+          description: Ranked routes with spreadBps, reliability, hops, and handoff links
+  /api/v1/anchors:
+    get:
+      summary: List anchors with live reliability metrics
+      responses:
+        "200":
+          description: Anchors
+  /api/v1/anchors/{id}:
+    get:
+      summary: Get anchor details and recent probe history
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Anchor details
+        "404":
+          description: Anchor not found
+  /api/v1/alerts:
+    get:
+      summary: List target-rate alerts (secrets redacted)
+      responses:
+        "200":
+          description: Alerts
+    post:
+      summary: Create a target-rate webhook alert
+      responses:
+        "201":
+          description: Created alert
+  /api/v1/alerts/{id}:
+    delete:
+      summary: Delete a target-rate alert
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          description: Alert not found
