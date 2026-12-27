@@ -3,6 +3,7 @@ import {
   computeSpreadBps,
   findBridgesForChain,
   IndicativeOracleAdapter,
+  PythOracleAdapter,
   STABLECOIN_ASSETS,
 } from "../src";
 
@@ -48,5 +49,34 @@ describe("@corridor-radar/core", () => {
       { oracle },
     );
     expect(reliable[0]!.score).toBeGreaterThanOrEqual(reliable[1]!.score);
+  });
+
+  it("parses live Pyth Hermes quotes and falls back gracefully on failure", async () => {
+    const fetchSpy = jest.spyOn(global, "fetch").mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        parsed: [
+          {
+            id: "0xd2db4dbf1aea74e0f666b0e8f73b9580d407f5e5cf931940b06dc633d7a95906",
+            price: { price: "580000000", expo: -8 },
+          },
+        ],
+      }),
+    } as Response);
+
+    try {
+      const pyth = new PythOracleAdapter();
+      const quote = await pyth.getMidMarketRate("USD", "BRL");
+      expect(quote.provider).toBe("pyth");
+      expect(quote.source).toBe("live");
+      expect(quote.rate).toBeCloseTo(5.8, 4);
+
+      // Unsupported pair falls back cleanly to indicative oracle
+      const fallback = await pyth.getMidMarketRate("USD", "NGN");
+      expect(fallback.provider).toBe("indicative");
+      expect(fallback.source).toBe("estimated");
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 });
