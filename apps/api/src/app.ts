@@ -1,10 +1,13 @@
 import crypto from "node:crypto";
 import {
   aggregateRoutes,
+  CompositeOracleAdapter,
   CORRIDORS,
   CROSS_CHAIN_BRIDGES,
   HorizonFxVenueAdapter,
+  IndicativeOracleAdapter,
   PythOracleAdapter,
+  ReflectorOracleAdapter,
   SEED_ANCHORS,
   STABLECOIN_ASSETS,
   type AnchorProfile,
@@ -65,7 +68,15 @@ export function createApp({
 }: AppDependencies): express.Express {
   const activeAnchors = anchors ?? SEED_ANCHORS;
   const activeVenue = fxVenue ?? new HorizonFxVenueAdapter(config.HORIZON_URL);
-  const activeOracle = oracle ?? new PythOracleAdapter(config.PYTH_HERMES_URL);
+  const activeOracle =
+    oracle ??
+    new CompositeOracleAdapter([
+      ...(config.REFLECTOR_ORACLE_URL
+        ? [new ReflectorOracleAdapter({ endpointUrl: config.REFLECTOR_ORACLE_URL })]
+        : []),
+      new PythOracleAdapter(config.PYTH_HERMES_URL),
+      new IndicativeOracleAdapter(),
+    ]);
 
   const app = express();
   const registry = new client.Registry();
@@ -224,6 +235,40 @@ export function createApp({
         ...anchor,
         reliability: repo.getReliabilityMetrics(anchor.id, anchor.baselineReliability),
         probes: repo.listProbes(anchor.id, 20),
+      },
+    });
+  });
+
+  app.get("/api/v1/history", (req, res) => {
+    const corridorId = typeof req.query.corridor === "string" ? req.query.corridor : undefined;
+    const anchorId = typeof req.query.anchorId === "string" ? req.query.anchorId : undefined;
+    const days = req.query.days ? Number(req.query.days) : 30;
+    const history = repo.listQuoteHistory({
+      corridorId,
+      anchorId,
+      days: Number.isFinite(days) && days > 0 ? Math.min(365, days) : 30,
+      limit: 120,
+    });
+    res.json({ success: true, data: history });
+  });
+
+  app.get("/api/v1/anchors/:id/history", (req, res) => {
+    const anchorId = String(req.params.id);
+    const anchor = activeAnchors.find((a) => a.id === anchorId);
+    if (!anchor) {
+      res.status(404).json({ success: false, error: "Anchor not found" });
+      return;
+    }
+    const days = req.query.days ? Number(req.query.days) : 30;
+    const safeDays = Number.isFinite(days) && days > 0 ? Math.min(365, days) : 30;
+    res.json({
+      success: true,
+      data: {
+        anchorId,
+        days: safeDays,
+        reliability: repo.getReliabilityMetrics(anchor.id, anchor.baselineReliability),
+        probes: repo.listProbes(anchorId, 60),
+        quotes: repo.listQuoteHistory({ anchorId, days: safeDays, limit: 120 }),
       },
     });
   });

@@ -7,6 +7,7 @@ import type {
   AnchorProbeRecord,
   CorridorRepository,
   CreateRateAlertInput,
+  QuoteHistoryRecord,
   RateAlert,
 } from "./types";
 
@@ -43,6 +44,32 @@ function mapProbe(row: ProbeRow): AnchorProbeRecord {
     hasSep38: row.has_sep38 === 1,
     error: row.error,
     checkedAt: row.checked_at,
+  };
+}
+
+interface QuoteHistoryRow {
+  id: string;
+  corridor_id: string;
+  anchor_id: string;
+  effective_rate: number;
+  mid_market_rate: number;
+  spread_bps: number;
+  oracle_provider: string;
+  data_source: string;
+  recorded_at: string;
+}
+
+function mapQuoteHistory(row: QuoteHistoryRow): QuoteHistoryRecord {
+  return {
+    id: row.id,
+    corridorId: row.corridor_id,
+    anchorId: row.anchor_id,
+    effectiveRate: row.effective_rate,
+    midMarketRate: row.mid_market_rate,
+    spreadBps: row.spread_bps,
+    oracleProvider: row.oracle_provider,
+    dataSource: row.data_source,
+    recordedAt: row.recorded_at,
   };
 }
 
@@ -98,6 +125,21 @@ export class SqliteRepository implements CorridorRepository {
         last_triggered_at TEXT,
         created_at TEXT NOT NULL
       );
+
+      CREATE TABLE IF NOT EXISTS quote_history (
+        id TEXT PRIMARY KEY,
+        corridor_id TEXT NOT NULL,
+        anchor_id TEXT NOT NULL,
+        effective_rate REAL NOT NULL,
+        mid_market_rate REAL NOT NULL,
+        spread_bps INTEGER NOT NULL,
+        oracle_provider TEXT NOT NULL,
+        data_source TEXT NOT NULL,
+        recorded_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_quote_history_corridor_time ON quote_history(corridor_id, recorded_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_quote_history_anchor_time ON quote_history(anchor_id, recorded_at DESC);
     `);
   }
 
@@ -151,6 +193,60 @@ export class SqliteRepository implements CorridorRepository {
     const score = Math.round(0.8 * uptimePct + 0.2 * latencyBonus);
 
     return { score, uptimePct, medianLatencyMs, sampleCount: probes.length };
+  }
+
+  recordQuoteSnapshot(input: Omit<QuoteHistoryRecord, "id" | "recordedAt">): QuoteHistoryRecord {
+    const id = crypto.randomUUID();
+    const recordedAt = new Date().toISOString();
+    this.db
+      .prepare(
+        `INSERT INTO quote_history (
+          id, corridor_id, anchor_id, effective_rate, mid_market_rate, spread_bps, oracle_provider, data_source, recorded_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        id,
+        input.corridorId,
+        input.anchorId,
+        input.effectiveRate,
+        input.midMarketRate,
+        input.spreadBps,
+        input.oracleProvider,
+        input.dataSource,
+        recordedAt,
+      );
+    return { id, recordedAt, ...input };
+  }
+
+  listQuoteHistory(options: {
+    corridorId?: string;
+    anchorId?: string;
+    days?: number;
+    limit?: number;
+  }): QuoteHistoryRecord[] {
+    const clauses: string[] = [];
+    const params: unknown[] = [];
+
+    if (options.corridorId) {
+      clauses.push("corridor_id = ?");
+      params.push(options.corridorId.toUpperCase());
+    }
+    if (options.anchorId) {
+      clauses.push("anchor_id = ?");
+      params.push(options.anchorId);
+    }
+    if (options.days && options.days > 0) {
+      const cutoff = new Date(Date.now() - options.days * 86_400_000).toISOString();
+      clauses.push("recorded_at >= ?");
+      params.push(cutoff);
+    }
+
+    const limit = Math.min(500, Math.max(1, options.limit ?? 120));
+    const where = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
+    const rows = this.db
+      .prepare(`SELECT * FROM quote_history ${where} ORDER BY recorded_at DESC LIMIT ?`)
+      .all(...params, limit) as QuoteHistoryRow[];
+    return rows.map(mapQuoteHistory);
   }
 
   createAlert(input: CreateRateAlertInput): RateAlert {

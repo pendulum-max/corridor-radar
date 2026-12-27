@@ -31,10 +31,30 @@ export interface CreateRateAlertInput {
   secret?: string | null;
 }
 
+export interface QuoteHistoryRecord {
+  id: string;
+  corridorId: string;
+  anchorId: string;
+  effectiveRate: number;
+  midMarketRate: number;
+  spreadBps: number;
+  oracleProvider: string;
+  dataSource: string;
+  recordedAt: string;
+}
+
 export interface CorridorRepository {
   recordProbe(input: Omit<AnchorProbeRecord, "id" | "checkedAt">): AnchorProbeRecord;
   listProbes(anchorId: string, limit?: number): AnchorProbeRecord[];
   getReliabilityMetrics(anchorId: string, fallbackScore: number): ReliabilityMetrics;
+
+  recordQuoteSnapshot(input: Omit<QuoteHistoryRecord, "id" | "recordedAt">): QuoteHistoryRecord;
+  listQuoteHistory(options: {
+    corridorId?: string;
+    anchorId?: string;
+    days?: number;
+    limit?: number;
+  }): QuoteHistoryRecord[];
 
   createAlert(input: CreateRateAlertInput): RateAlert;
   getAlert(id: string): RateAlert | null;

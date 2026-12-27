@@ -1,6 +1,8 @@
 import crypto from "node:crypto";
 import {
   aggregateRoutes,
+  CORRIDORS,
+  fetchSepInfo,
   probeAnchorSep1,
   SEED_ANCHORS,
   type AnchorProfile,
@@ -67,7 +69,13 @@ export class AnchorProber {
       const anchors = this.options.anchors ?? SEED_ANCHORS;
       for (const anchor of anchors) {
         const res = await probeAnchorSep1(anchor.domain);
-        if (res.reachable) reachable += 1;
+        if (res.reachable) {
+          reachable += 1;
+          const infoUrl = res.sep24ServerUrl ?? res.transferServerUrl;
+          if (infoUrl) {
+            await fetchSepInfo(infoUrl).catch(() => undefined);
+          }
+        }
         this.repo.recordProbe({
           anchorId: anchor.id,
           reachable: res.reachable,
@@ -76,6 +84,25 @@ export class AnchorProber {
           hasSep38: res.hasSep38QuoteServer,
           error: res.error,
         });
+      }
+
+      // Record quote history snapshots for trend/spread charts
+      for (const corridor of CORRIDORS.slice(0, 6)) {
+        const routes = await aggregateRoutes(
+          { from: corridor.from, to: corridor.to, amount: 200, sort: "best_value" },
+          { anchors, oracle: this.options.oracle, fxVenue: this.options.fxVenue },
+        );
+        for (const r of routes) {
+          this.repo.recordQuoteSnapshot({
+            corridorId: corridor.id,
+            anchorId: r.offRampAnchorId,
+            effectiveRate: r.effectiveRate,
+            midMarketRate: r.midMarketRate,
+            spreadBps: r.spreadBps,
+            oracleProvider: r.oracleProvider,
+            dataSource: r.dataSource,
+          });
+        }
       }
 
       const activeAlerts = this.repo.listAlerts(true);

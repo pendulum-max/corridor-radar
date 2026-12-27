@@ -12,6 +12,7 @@ const envSchema = z.object({
   DATABASE_URL: z.string().optional().default(""),
   HORIZON_URL: z.string().default("https://horizon.stellar.org"),
   PYTH_HERMES_URL: z.string().optional().default("https://hermes.pyth.network"),
+  REFLECTOR_ORACLE_URL: z.string().optional().default(""),
   ANCHORS_CONFIG_PATH: z.string().optional().default(""),
   ALLOW_PRIVATE_WEBHOOKS: z
     .string()

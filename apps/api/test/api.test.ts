@@ -119,6 +119,24 @@ describe("@corridor-radar/api", () => {
         webhookUrl: "http://127.0.0.1:9999/hook",
       });
       expect(blocked.status).toBe(400);
+
+      repo.recordQuoteSnapshot({
+        corridorId: "USD-NGN",
+        anchorId: "afropay-ng",
+        effectiveRate: 1560,
+        midMarketRate: 1580,
+        spreadBps: 127,
+        oracleProvider: "reflector",
+        dataSource: "live",
+      });
+      const hist = await request(app).get("/api/v1/history?corridor=USD-NGN&days=30");
+      expect(hist.status).toBe(200);
+      expect(hist.body.data).toHaveLength(1);
+      expect(hist.body.data[0].spreadBps).toBe(127);
+
+      const anchorHist = await request(app).get("/api/v1/anchors/afropay-ng/history?days=30");
+      expect(anchorHist.status).toBe(200);
+      expect(anchorHist.body.data.quotes).toHaveLength(1);
     } finally {
       repo.close();
     }
