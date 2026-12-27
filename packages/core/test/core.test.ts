@@ -1,9 +1,12 @@
 import {
   aggregateRoutes,
+  CompositeOracleAdapter,
   computeSpreadBps,
+  fetchSepInfo,
   findBridgesForChain,
   IndicativeOracleAdapter,
   PythOracleAdapter,
+  ReflectorOracleAdapter,
   STABLECOIN_ASSETS,
 } from "../src";
 
@@ -75,6 +78,31 @@ describe("@corridor-radar/core", () => {
       const fallback = await pyth.getMidMarketRate("USD", "NGN");
       expect(fallback.provider).toBe("indicative");
       expect(fallback.source).toBe("estimated");
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it("chains Reflector -> Pyth -> Indicative via CompositeOracleAdapter and parses SEP /info", async () => {
+    const reflector = new ReflectorOracleAdapter(); // unconfigured -> throws
+    const indicative = new IndicativeOracleAdapter();
+    const composite = new CompositeOracleAdapter([reflector, indicative]);
+    const quote = await composite.getMidMarketRate("USD", "NGN");
+    expect(quote.provider).toBe("indicative");
+    expect(quote.rate).toBeGreaterThan(0);
+
+    const fetchSpy = jest.spyOn(global, "fetch").mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        deposit: { USDC: { enabled: true, fee_fixed: 0.5, fee_percent: 0.2, min_amount: 10 } },
+        withdraw: { NGN: { enabled: true, fee_fixed: 1, min_amount: 5000 } },
+      }),
+    } as Response);
+    try {
+      const info = await fetchSepInfo("https://anchor.example/sep24/");
+      expect(info.reachable).toBe(true);
+      expect(info.deposit[0]?.code).toBe("USDC");
+      expect(info.withdraw[0]?.code).toBe("NGN");
     } finally {
       fetchSpy.mockRestore();
     }
