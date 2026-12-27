@@ -1,0 +1,102 @@
+import request from "supertest";
+import { createApp } from "../src/app";
+import { loadEnv } from "../src/config/env";
+import { POSTGRES_MIGRATION_SQL, PostgresRepository, type PgPoolLike } from "../src/db/postgres";
+import { SqliteRepository } from "../src/db/sqlite";
+
+function buildTestServer(apiKey = "") {
+  const config = loadEnv({ NODE_ENV: "test", API_KEY: apiKey, SQLITE_PATH: ":memory:" });
+  const repo = new SqliteRepository(":memory:");
+  const app = createApp({ config, repo });
+  return { app, repo };
+}
+
+describe("@corridor-radar/api", () => {
+  it("serves health, assets, corridors, ranked routes, anchors, and metrics", async () => {
+    const { app, repo } = buildTestServer();
+    try {
+      expect((await request(app).get("/api/v1/health/live")).status).toBe(200);
+      expect((await request(app).get("/api/v1/health/ready")).status).toBe(200);
+
+      const assets = await request(app).get("/api/v1/assets");
+      expect(assets.status).toBe(200);
+      expect(assets.body.data.stablecoins.length).toBeGreaterThanOrEqual(7);
+
+      const corridors = await request(app).get("/api/v1/corridors");
+      expect(corridors.status).toBe(200);
+      expect(corridors.body.data.length).toBeGreaterThanOrEqual(10);
+
+      const routes = await request(app).get(
+        "/api/v1/routes?from=USD&to=NGN&amount=200&sourceChain=base&sort=best_value",
+      );
+      expect(routes.status).toBe(200);
+      expect(routes.body.meta.count).toBeGreaterThanOrEqual(1);
+      expect(typeof routes.body.data[0].spreadBps).toBe("number");
+
+      repo.recordProbe({
+        anchorId: "afropay-ng",
+        reachable: true,
+        latencyMs: 120,
+        hasSep24: true,
+        hasSep38: true,
+        error: null,
+      });
+
+      const anchor = await request(app).get("/api/v1/anchors/afropay-ng");
+      expect(anchor.status).toBe(200);
+      expect(anchor.body.data.reliability.sampleCount).toBe(1);
+      expect(anchor.body.data.reliability.uptimePct).toBe(100);
+
+      const metrics = await request(app).get("/metrics");
+      expect(metrics.status).toBe(200);
+      expect(metrics.text).toContain("corridor_radar_route_queries_total");
+    } finally {
+      repo.close();
+    }
+  });
+
+  it("supports target-rate alert CRUD with secret redaction and optional API key", async () => {
+    const { app, repo } = buildTestServer("radar-secret");
+    try {
+      const payload = {
+        fromCurrency: "USD",
+        toCurrency: "NGN",
+        targetRate: 1600,
+        webhookUrl: "https://example.com/hook",
+        secret: "whsec_123",
+      };
+      expect((await request(app).post("/api/v1/alerts").send(payload)).status).toBe(401);
+
+      const created = await request(app)
+        .post("/api/v1/alerts")
+        .set("x-api-key", "radar-secret")
+        .send(payload);
+      expect(created.status).toBe(201);
+      expect(created.body.data.secret).toBe("[REDACTED]");
+      const alertId = created.body.data.id as string;
+
+      const list = await request(app).get("/api/v1/alerts");
+      expect(list.status).toBe(200);
+      expect(list.body.data).toHaveLength(1);
+
+      expect(
+        (await request(app).delete(`/api/v1/alerts/${alertId}`).set("x-api-key", "radar-secret"))
+          .status,
+      ).toBe(204);
+    } finally {
+      repo.close();
+    }
+  });
+
+  it("runs PostgreSQL schema migrations", async () => {
+    const query = jest.fn(async (text: string) =>
+      text.includes("SELECT 1") ? { rows: [{ ok: 1 }], rowCount: 1 } : { rows: [], rowCount: 0 },
+    );
+    const end = jest.fn(async () => undefined);
+    const pg = new PostgresRepository({ query: query as PgPoolLike["query"], end });
+    await pg.migrate();
+    expect(query).toHaveBeenCalledWith(POSTGRES_MIGRATION_SQL);
+    expect(await pg.ping()).toBe(true);
+    await pg.close();
+  });
+});

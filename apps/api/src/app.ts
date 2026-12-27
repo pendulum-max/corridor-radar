@@ -1,0 +1,247 @@
+import crypto from "node:crypto";
+import {
+  aggregateRoutes,
+  CORRIDORS,
+  CROSS_CHAIN_BRIDGES,
+  HorizonFxVenueAdapter,
+  IndicativeOracleAdapter,
+  SEED_ANCHORS,
+  STABLECOIN_ASSETS,
+  type ReliabilityMetrics,
+} from "@corridor-radar/core";
+import cors from "cors";
+import express, { type NextFunction, type Request, type Response } from "express";
+import helmet from "helmet";
+import pinoHttp from "pino-http";
+import client from "prom-client";
+import { z } from "zod";
+import type { EnvConfig } from "./config/env";
+import type { CorridorRepository, RateAlert } from "./db/types";
+import { logger } from "./utils/logger";
+
+const sourceChainSchema = z.enum(["stellar", "base", "arbitrum", "ethereum", "polygon", "solana"]);
+const sortSchema = z.enum(["best_value", "fastest", "most_reliable"]);
+
+const createAlertSchema = z
+  .object({
+    fromCurrency: z.string().trim().min(2).max(10),
+    toCurrency: z.string().trim().min(2).max(10),
+    targetRate: z.number().positive(),
+    webhookUrl: z.string().url(),
+    secret: z.string().min(1).optional(),
+  })
+  .strict();
+
+function redactAlert(alert: RateAlert) {
+  return { ...alert, secret: alert.secret ? "[REDACTED]" : null };
+}
+
+function safeEqual(a: string, b: string): boolean {
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+export interface AppDependencies {
+  config: EnvConfig;
+  repo: CorridorRepository;
+  fxVenue?: HorizonFxVenueAdapter;
+  oracle?: IndicativeOracleAdapter;
+}
+
+export function createApp({ config, repo, fxVenue, oracle }: AppDependencies): express.Express {
+  const activeVenue = fxVenue ?? new HorizonFxVenueAdapter(config.HORIZON_URL);
+  const activeOracle = oracle ?? new IndicativeOracleAdapter();
+
+  const app = express();
+  const registry = new client.Registry();
+  client.collectDefaultMetrics({ register: registry });
+
+  const routeQueriesCounter = new client.Counter({
+    name: "corridor_radar_route_queries_total",
+    help: "Total route comparison queries served",
+    labelNames: ["from", "to", "sort"] as const,
+    registers: [registry],
+  });
+
+  app.disable("x-powered-by");
+  app.use(helmet());
+  app.use(cors());
+  app.use(express.json({ limit: "128kb" }));
+  app.use(pinoHttp({ logger, autoLogging: config.NODE_ENV !== "test" }));
+
+  const requireApiKey = (req: Request, res: Response, next: NextFunction): void => {
+    if (!config.API_KEY) {
+      next();
+      return;
+    }
+    const provided = req.header("x-api-key") ?? "";
+    if (!provided || !safeEqual(provided, config.API_KEY)) {
+      res.status(401).json({ success: false, error: "Unauthorized" });
+      return;
+    }
+    next();
+  };
+
+  app.get("/api/v1/health/live", (_req, res) => {
+    res.json({ status: "ok", timestamp: new Date().toISOString() });
+  });
+
+  app.get("/api/v1/health/ready", (_req, res) => {
+    const dbOk = repo.ping();
+    res.status(dbOk ? 200 : 503).json({
+      status: dbOk ? "ready" : "degraded",
+      checks: { database: dbOk ? "ok" : "error" },
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  app.get("/metrics", async (_req, res) => {
+    res.set("Content-Type", registry.contentType);
+    res.send(await registry.metrics());
+  });
+
+  app.get("/api/v1/assets", (_req, res) => {
+    res.json({
+      success: true,
+      data: {
+        stablecoins: STABLECOIN_ASSETS,
+        bridges: CROSS_CHAIN_BRIDGES,
+      },
+    });
+  });
+
+  app.get("/api/v1/corridors", (_req, res) => {
+    res.json({ success: true, data: CORRIDORS });
+  });
+
+  app.get("/api/v1/routes", async (req, res, next) => {
+    const from = typeof req.query.from === "string" ? req.query.from.toUpperCase() : "USD";
+    const to = typeof req.query.to === "string" ? req.query.to.toUpperCase() : "NGN";
+    const amount = req.query.amount ? Number(req.query.amount) : 200;
+    const sourceChainParsed = req.query.sourceChain
+      ? sourceChainSchema.safeParse(req.query.sourceChain)
+      : sourceChainSchema.safeParse("stellar");
+    const sortParsed = req.query.sort
+      ? sortSchema.safeParse(req.query.sort)
+      : sortSchema.safeParse("best_value");
+
+    if (!Number.isFinite(amount) || amount <= 0) {
+      res.status(400).json({ success: false, error: "amount must be a positive number" });
+      return;
+    }
+    if (!sourceChainParsed.success) {
+      res.status(400).json({ success: false, error: "Invalid sourceChain" });
+      return;
+    }
+    if (!sortParsed.success) {
+      res.status(400).json({ success: false, error: "Invalid sort mode" });
+      return;
+    }
+
+    try {
+      const reliabilityByAnchor = new Map<string, ReliabilityMetrics>();
+      for (const anchor of SEED_ANCHORS) {
+        reliabilityByAnchor.set(
+          anchor.id,
+          repo.getReliabilityMetrics(anchor.id, anchor.baselineReliability),
+        );
+      }
+
+      const routes = await aggregateRoutes(
+        {
+          from,
+          to,
+          amount,
+          sourceChain: sourceChainParsed.data,
+          sort: sortParsed.data,
+        },
+        {
+          oracle: activeOracle,
+          fxVenue: activeVenue,
+          reliabilityByAnchor,
+        },
+      );
+
+      routeQueriesCounter.inc({ from, to, sort: sortParsed.data });
+      res.json({
+        success: true,
+        meta: {
+          from,
+          to,
+          amount,
+          sourceChain: sourceChainParsed.data,
+          sort: sortParsed.data,
+          count: routes.length,
+          generatedAt: new Date().toISOString(),
+        },
+        data: routes,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.get("/api/v1/anchors", (_req, res) => {
+    const anchors = SEED_ANCHORS.map((anchor) => ({
+      ...anchor,
+      reliability: repo.getReliabilityMetrics(anchor.id, anchor.baselineReliability),
+    }));
+    res.json({ success: true, data: anchors });
+  });
+
+  app.get("/api/v1/anchors/:id", (req, res) => {
+    const anchor = SEED_ANCHORS.find((a) => a.id === String(req.params.id));
+    if (!anchor) {
+      res.status(404).json({ success: false, error: "Anchor not found" });
+      return;
+    }
+    res.json({
+      success: true,
+      data: {
+        ...anchor,
+        reliability: repo.getReliabilityMetrics(anchor.id, anchor.baselineReliability),
+        probes: repo.listProbes(anchor.id, 20),
+      },
+    });
+  });
+
+  app.get("/api/v1/alerts", (_req, res) => {
+    res.json({ success: true, data: repo.listAlerts().map(redactAlert) });
+  });
+
+  app.post("/api/v1/alerts", requireApiKey, (req, res, next) => {
+    const parsed = createAlertSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        success: false,
+        error: "Invalid alert payload",
+        details: parsed.error.issues,
+      });
+      return;
+    }
+    try {
+      const alert = repo.createAlert(parsed.data);
+      res.status(201).json({ success: true, data: redactAlert(alert) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.delete("/api/v1/alerts/:id", requireApiKey, (req, res) => {
+    const deleted = repo.deleteAlert(String(req.params.id));
+    if (!deleted) {
+      res.status(404).json({ success: false, error: "Alert not found" });
+      return;
+    }
+    res.status(204).send();
+  });
+
+  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    logger.error({ err }, "Unhandled API error");
+    res.status(500).json({ success: false, error: "Internal server error" });
+  });
+
+  return app;
+}

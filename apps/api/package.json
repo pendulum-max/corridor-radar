@@ -1,0 +1,33 @@
+{
+  "name": "@corridor-radar/api",
+  "version": "0.1.0",
+  "description": "Public REST API, anchor probe worker, and target-rate alert service for corridor-radar",
+  "license": "MIT",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "dev": "ts-node src/index.ts",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "@corridor-radar/core": "workspace:*",
+    "better-sqlite3": "^11.10.0",
+    "cors": "^2.8.5",
+    "dotenv": "^17.4.2",
+    "express": "^5.2.1",
+    "helmet": "^8.0.0",
+    "pino": "^10.3.1",
+    "pino-http": "^11.0.0",
+    "prom-client": "^15.1.0",
+    "zod": "^4.6.6"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/cors": "^2.8.17",
+    "@types/express": "^5.0.6",
+    "@types/supertest": "^6.0.0",
+    "supertest": "^7.0.0",
+    "ts-node": "^10.9.2"
+  }
+}
