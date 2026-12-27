@@ -1,0 +1,21 @@
+{
+  "name": "@corridor-radar/web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Comparison Web UI for corridor-radar — Skyscanner for Cross-Border Cash on Stellar",
+  "scripts": {
+    "dev": "next dev -p 3001",
+    "build": "next build",
+    "start": "next start -p 3001",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "next": "^15.2.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0"
+  }
+}
