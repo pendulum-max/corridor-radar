@@ -1,0 +1,37 @@
+{
+  "name": "corridor-radar",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Skyscanner for Cross-Border Cash on Stellar — compare true net amount received, oracle FX spreads, fees, speed, and anchor reliability across Stellar anchors, multi-dollar stablecoins, DEX venues, and cross-chain bridges.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pendulum-max/corridor-radar.git"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "eslint . --max-warnings=0",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "jest",
+    "lint:openapi": "npx --yes @redocly/cli lint openapi.yaml",
+    "dev:api": "pnpm --filter @corridor-radar/api dev",
+    "dev:web": "pnpm --filter @corridor-radar/web dev"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.0",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^22.0.0",
+    "eslint": "^9.39.0",
+    "eslint-config-prettier": "^10.1.8",
+    "jest": "^30.4.0",
+    "prettier": "^3.8.3",
+    "ts-jest": "^29.4.9",
+    "typescript": "^5.9.0",
+    "typescript-eslint": "^8.58.0"
+  }
+}
