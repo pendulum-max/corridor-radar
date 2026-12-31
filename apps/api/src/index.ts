@@ -1,4 +1,4 @@
-import { createApp } from "./app";
+import { createApp, createDefaultFxVenue, createDefaultOracle } from "./app";
 import { loadAnchorRegistry } from "./config/anchors";
 import { env } from "./config/env";
 import { SqliteRepository } from "./db/sqlite";
@@ -14,12 +14,16 @@ if (env.DB_DRIVER === "postgres") {
 
 const anchors = loadAnchorRegistry(env.ANCHORS_CONFIG_PATH || undefined);
 const repo = new SqliteRepository(env.SQLITE_PATH);
+const oracle = createDefaultOracle(env);
+const fxVenue = createDefaultFxVenue(env);
 const prober = new AnchorProber(repo, {
   intervalMs: env.PROBE_INTERVAL_MS,
   anchors,
+  oracle,
+  fxVenue,
   allowPrivateWebhooks: env.ALLOW_PRIVATE_WEBHOOKS,
 });
-const app = createApp({ config: env, repo, anchors });
+const app = createApp({ config: env, repo, anchors, oracle, fxVenue });
 
 const server = app.listen(env.PORT, () => {
   logger.info(

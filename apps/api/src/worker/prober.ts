@@ -7,6 +7,7 @@ import {
   SEED_ANCHORS,
   type AnchorProfile,
   type FxVenueAdapter,
+  type LiveAnchorMetadata,
   type OracleAdapter,
 } from "@corridor-radar/core";
 import type { CorridorRepository } from "../db/types";
@@ -72,9 +73,16 @@ export class AnchorProber {
         if (res.reachable) {
           reachable += 1;
           const infoUrl = res.sep24ServerUrl ?? res.transferServerUrl;
-          if (infoUrl) {
-            await fetchSepInfo(infoUrl).catch(() => undefined);
-          }
+          const info = infoUrl ? await fetchSepInfo(infoUrl).catch(() => null) : null;
+          this.repo.upsertAnchorMetadata({
+            anchorId: anchor.id,
+            transferServerUrl: res.transferServerUrl,
+            sep24ServerUrl: res.sep24ServerUrl,
+            sep38QuoteServerUrl: res.sep38QuoteServerUrl,
+            webAuthEndpoint: res.webAuthEndpoint,
+            depositAssets: info?.reachable ? info.deposit : [],
+            withdrawAssets: info?.reachable ? info.withdraw : [],
+          });
         }
         this.repo.recordProbe({
           anchorId: anchor.id,
@@ -86,11 +94,20 @@ export class AnchorProber {
         });
       }
 
+      const liveMetadataByAnchor = new Map<string, LiveAnchorMetadata>(
+        this.repo.listAnchorMetadata().map((m) => [m.anchorId, m]),
+      );
+
       // Record quote history snapshots for trend/spread charts
       for (const corridor of CORRIDORS.slice(0, 6)) {
         const routes = await aggregateRoutes(
           { from: corridor.from, to: corridor.to, amount: 200, sort: "best_value" },
-          { anchors, oracle: this.options.oracle, fxVenue: this.options.fxVenue },
+          {
+            anchors,
+            oracle: this.options.oracle,
+            fxVenue: this.options.fxVenue,
+            liveMetadataByAnchor,
+          },
         );
         for (const r of routes) {
           this.repo.recordQuoteSnapshot({
@@ -109,7 +126,12 @@ export class AnchorProber {
       for (const alert of activeAlerts) {
         const routes = await aggregateRoutes(
           { from: alert.fromCurrency, to: alert.toCurrency, amount: 200, sort: "best_value" },
-          { oracle: this.options.oracle, fxVenue: this.options.fxVenue },
+          {
+            anchors,
+            oracle: this.options.oracle,
+            fxVenue: this.options.fxVenue,
+            liveMetadataByAnchor,
+          },
         );
         const best = routes[0];
         if (!best || best.effectiveRate < alert.targetRate) continue;

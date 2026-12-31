@@ -1,7 +1,11 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import type { ReliabilityMetrics } from "@corridor-radar/core";
+import type {
+  LiveAnchorAssetInfo,
+  LiveAnchorMetadata,
+  ReliabilityMetrics,
+} from "@corridor-radar/core";
 import Database from "better-sqlite3";
 import type {
   AnchorProbeRecord,
@@ -87,6 +91,30 @@ function mapAlert(row: AlertRow): RateAlert {
   };
 }
 
+interface AnchorMetadataRow {
+  anchor_id: string;
+  transfer_server_url: string | null;
+  sep24_server_url: string | null;
+  sep38_quote_server_url: string | null;
+  web_auth_endpoint: string | null;
+  deposit_assets_json: string;
+  withdraw_assets_json: string;
+  updated_at: string;
+}
+
+function mapAnchorMetadata(row: AnchorMetadataRow): LiveAnchorMetadata {
+  return {
+    anchorId: row.anchor_id,
+    transferServerUrl: row.transfer_server_url,
+    sep24ServerUrl: row.sep24_server_url,
+    sep38QuoteServerUrl: row.sep38_quote_server_url,
+    webAuthEndpoint: row.web_auth_endpoint,
+    depositAssets: JSON.parse(row.deposit_assets_json) as LiveAnchorAssetInfo[],
+    withdrawAssets: JSON.parse(row.withdraw_assets_json) as LiveAnchorAssetInfo[],
+    updatedAt: row.updated_at,
+  };
+}
+
 export class SqliteRepository implements CorridorRepository {
   private readonly db: Database.Database;
 
@@ -140,6 +168,17 @@ export class SqliteRepository implements CorridorRepository {
 
       CREATE INDEX IF NOT EXISTS idx_quote_history_corridor_time ON quote_history(corridor_id, recorded_at DESC);
       CREATE INDEX IF NOT EXISTS idx_quote_history_anchor_time ON quote_history(anchor_id, recorded_at DESC);
+
+      CREATE TABLE IF NOT EXISTS anchor_metadata (
+        anchor_id TEXT PRIMARY KEY,
+        transfer_server_url TEXT,
+        sep24_server_url TEXT,
+        sep38_quote_server_url TEXT,
+        web_auth_endpoint TEXT,
+        deposit_assets_json TEXT NOT NULL,
+        withdraw_assets_json TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
     `);
   }
 
@@ -193,6 +232,43 @@ export class SqliteRepository implements CorridorRepository {
     const score = Math.round(0.8 * uptimePct + 0.2 * latencyBonus);
 
     return { score, uptimePct, medianLatencyMs, sampleCount: probes.length };
+  }
+
+  upsertAnchorMetadata(meta: Omit<LiveAnchorMetadata, "updatedAt">): LiveAnchorMetadata {
+    const updatedAt = new Date().toISOString();
+    this.db
+      .prepare(
+        `INSERT INTO anchor_metadata (
+          anchor_id, transfer_server_url, sep24_server_url, sep38_quote_server_url,
+          web_auth_endpoint, deposit_assets_json, withdraw_assets_json, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(anchor_id) DO UPDATE SET
+          transfer_server_url = excluded.transfer_server_url,
+          sep24_server_url = excluded.sep24_server_url,
+          sep38_quote_server_url = excluded.sep38_quote_server_url,
+          web_auth_endpoint = excluded.web_auth_endpoint,
+          deposit_assets_json = excluded.deposit_assets_json,
+          withdraw_assets_json = excluded.withdraw_assets_json,
+          updated_at = excluded.updated_at`,
+      )
+      .run(
+        meta.anchorId,
+        meta.transferServerUrl,
+        meta.sep24ServerUrl,
+        meta.sep38QuoteServerUrl,
+        meta.webAuthEndpoint,
+        JSON.stringify(meta.depositAssets),
+        JSON.stringify(meta.withdrawAssets),
+        updatedAt,
+      );
+    return { ...meta, updatedAt };
+  }
+
+  listAnchorMetadata(): LiveAnchorMetadata[] {
+    const rows = this.db
+      .prepare("SELECT * FROM anchor_metadata ORDER BY anchor_id ASC")
+      .all() as AnchorMetadataRow[];
+    return rows.map(mapAnchorMetadata);
   }
 
   recordQuoteSnapshot(input: Omit<QuoteHistoryRecord, "id" | "recordedAt">): QuoteHistoryRecord {

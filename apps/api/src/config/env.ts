@@ -11,8 +11,16 @@ const envSchema = z.object({
   SQLITE_PATH: z.string().default("./data/corridor-radar.db"),
   DATABASE_URL: z.string().optional().default(""),
   HORIZON_URL: z.string().default("https://horizon.stellar.org"),
+  SOROBAN_RPC_URL: z.string().optional().default("https://rpc.mainnet.stellar.org"),
+  REFLECTOR_FX_CONTRACT_ID: z
+    .string()
+    .optional()
+    .default("CBKGPWGKSKZF52CFHMTRR23TBWTPMRDIYZ4O2P5VS65BMHYH4DXMCJZC"),
   PYTH_HERMES_URL: z.string().optional().default("https://hermes.pyth.network"),
   REFLECTOR_ORACLE_URL: z.string().optional().default(""),
+  OPEN_ER_API_URL: z.string().optional().default("https://open.er-api.com/v6/latest/USD"),
+  SOROSWAP_API_KEY: z.string().optional().default(""),
+  SOROSWAP_API_URL: z.string().optional().default("https://api.soroswap.finance"),
   ANCHORS_CONFIG_PATH: z.string().optional().default(""),
   ALLOW_PRIVATE_WEBHOOKS: z
     .string()

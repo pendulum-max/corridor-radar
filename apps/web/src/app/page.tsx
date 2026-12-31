@@ -29,7 +29,12 @@ interface RouteQuote {
   score: number;
   reliability: { score: number; uptimePct: number };
   hops: RouteHop[];
-  handoff: { anchorUrl: string; varial: string; metamask: string };
+  handoff: {
+    anchorUrl: string;
+    sep24Endpoint: string | null;
+    sep7Uri: string;
+    stellarExpertUrl: string | null;
+  };
 }
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3030";
@@ -177,6 +182,7 @@ export default function HomePage() {
               </span>
               <span className="badge">Source: {route.dataSource}</span>
               <span className="badge">Fees: ${route.totalFeesInSource}</span>
+              {route.handoff.sep24Endpoint && <span className="badge good">SEP-24 Live</span>}
             </div>
 
             <div className="hops">
@@ -197,12 +203,19 @@ export default function HomePage() {
               >
                 Open Anchor
               </a>
-              <a className="btn" href={route.handoff.varial} target="_blank" rel="noreferrer">
-                Open in Varial
+              <a className="btn" href={route.handoff.sep7Uri}>
+                Pay via SEP-7 Wallet
               </a>
-              <a className="btn" href={route.handoff.metamask} target="_blank" rel="noreferrer">
-                Open in MetaMask
-              </a>
+              {route.handoff.stellarExpertUrl && (
+                <a
+                  className="btn"
+                  href={route.handoff.stellarExpertUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Verify Asset
+                </a>
+              )}
             </div>
           </article>
         ))}

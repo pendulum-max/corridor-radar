@@ -1,17 +1,21 @@
 import crypto from "node:crypto";
 import {
   aggregateRoutes,
+  CompositeFxVenueAdapter,
   CompositeOracleAdapter,
   CORRIDORS,
   CROSS_CHAIN_BRIDGES,
   HorizonFxVenueAdapter,
   IndicativeOracleAdapter,
+  OpenErApiOracleAdapter,
   PythOracleAdapter,
   ReflectorOracleAdapter,
   SEED_ANCHORS,
+  SoroswapFxVenueAdapter,
   STABLECOIN_ASSETS,
   type AnchorProfile,
   type FxVenueAdapter,
+  type LiveAnchorMetadata,
   type OracleAdapter,
   type ReliabilityMetrics,
 } from "@corridor-radar/core";
@@ -59,6 +63,33 @@ export interface AppDependencies {
   oracle?: OracleAdapter;
 }
 
+export function createDefaultFxVenue(config: EnvConfig): FxVenueAdapter {
+  const horizon = new HorizonFxVenueAdapter(config.HORIZON_URL);
+  if (!config.SOROSWAP_API_KEY) {
+    return horizon;
+  }
+  return new CompositeFxVenueAdapter([
+    new SoroswapFxVenueAdapter({
+      apiKey: config.SOROSWAP_API_KEY,
+      baseUrl: config.SOROSWAP_API_URL,
+    }),
+    horizon,
+  ]);
+}
+
+export function createDefaultOracle(config: EnvConfig): OracleAdapter {
+  return new CompositeOracleAdapter([
+    new ReflectorOracleAdapter({
+      endpointUrl: config.REFLECTOR_ORACLE_URL || undefined,
+      sorobanRpcUrl: config.SOROBAN_RPC_URL || undefined,
+      contractId: config.REFLECTOR_FX_CONTRACT_ID || undefined,
+    }),
+    new PythOracleAdapter(config.PYTH_HERMES_URL, 4_000, { throwOnMiss: true }),
+    new OpenErApiOracleAdapter(config.OPEN_ER_API_URL),
+    new IndicativeOracleAdapter(),
+  ]);
+}
+
 export function createApp({
   config,
   repo,
@@ -67,16 +98,8 @@ export function createApp({
   oracle,
 }: AppDependencies): express.Express {
   const activeAnchors = anchors ?? SEED_ANCHORS;
-  const activeVenue = fxVenue ?? new HorizonFxVenueAdapter(config.HORIZON_URL);
-  const activeOracle =
-    oracle ??
-    new CompositeOracleAdapter([
-      ...(config.REFLECTOR_ORACLE_URL
-        ? [new ReflectorOracleAdapter({ endpointUrl: config.REFLECTOR_ORACLE_URL })]
-        : []),
-      new PythOracleAdapter(config.PYTH_HERMES_URL),
-      new IndicativeOracleAdapter(),
-    ]);
+  const activeVenue = fxVenue ?? createDefaultFxVenue(config);
+  const activeOracle = oracle ?? createDefaultOracle(config);
 
   const app = express();
   const registry = new client.Registry();
@@ -179,6 +202,9 @@ export function createApp({
           repo.getReliabilityMetrics(anchor.id, anchor.baselineReliability),
         );
       }
+      const liveMetadataByAnchor = new Map<string, LiveAnchorMetadata>(
+        repo.listAnchorMetadata().map((m) => [m.anchorId, m]),
+      );
 
       const routes = await aggregateRoutes(
         {
@@ -193,6 +219,7 @@ export function createApp({
           oracle: activeOracle,
           fxVenue: activeVenue,
           reliabilityByAnchor,
+          liveMetadataByAnchor,
         },
       );
 

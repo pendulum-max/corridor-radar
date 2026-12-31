@@ -1,3 +1,4 @@
+import { IndicativeOracleAdapter, type FxVenueAdapter } from "@corridor-radar/core";
 import request from "supertest";
 import { createApp } from "../src/app";
 import { loadEnv } from "../src/config/env";
@@ -5,10 +6,20 @@ import { POSTGRES_MIGRATION_SQL, PostgresRepository, type PgPoolLike } from "../
 import { assertSafeWebhookUrl } from "../src/security/ssrf";
 import { SqliteRepository } from "../src/db/sqlite";
 
+const noopFxVenue: FxVenueAdapter = {
+  venue: "horizon",
+  getQuote: async () => null,
+};
+
 function buildTestServer(apiKey = "") {
   const config = loadEnv({ NODE_ENV: "test", API_KEY: apiKey, SQLITE_PATH: ":memory:" });
   const repo = new SqliteRepository(":memory:");
-  const app = createApp({ config, repo });
+  const app = createApp({
+    config,
+    repo,
+    oracle: new IndicativeOracleAdapter(),
+    fxVenue: noopFxVenue,
+  });
   return { app, repo };
 }
 
@@ -27,15 +38,41 @@ describe("@corridor-radar/api", () => {
       expect(corridors.status).toBe(200);
       expect(corridors.body.data.length).toBeGreaterThanOrEqual(10);
 
+      repo.upsertAnchorMetadata({
+        anchorId: "ngnc-africa",
+        transferServerUrl: null,
+        sep24ServerUrl: "https://anchor.ngnc.online/sep24",
+        sep38QuoteServerUrl: null,
+        webAuthEndpoint: "https://anchor.ngnc.online/auth",
+        depositAssets: [],
+        withdrawAssets: [
+          {
+            code: "NGNC",
+            enabled: true,
+            feeFixed: 0,
+            feePercent: 0.25,
+            minAmount: 10000,
+            maxAmount: 5000000,
+          },
+        ],
+      });
+
       const routes = await request(app).get(
-        "/api/v1/routes?from=USD&to=NGN&amount=200&sourceChain=base&sort=best_value",
+        "/api/v1/routes?from=USD&to=NGN&amount=200&sourceChain=stellar&sort=best_value",
       );
       expect(routes.status).toBe(200);
       expect(routes.body.meta.count).toBeGreaterThanOrEqual(1);
       expect(typeof routes.body.data[0].spreadBps).toBe("number");
+      const ngncRoute = (
+        routes.body.data as Array<{
+          offRampAnchorId: string;
+          handoff: { sep24Endpoint: string | null };
+        }>
+      ).find((r) => r.offRampAnchorId === "ngnc-africa");
+      expect(ngncRoute?.handoff.sep24Endpoint).toBe("https://anchor.ngnc.online/sep24");
 
       repo.recordProbe({
-        anchorId: "afropay-ng",
+        anchorId: "ngnc-africa",
         reachable: true,
         latencyMs: 120,
         hasSep24: true,
@@ -43,7 +80,7 @@ describe("@corridor-radar/api", () => {
         error: null,
       });
 
-      const anchor = await request(app).get("/api/v1/anchors/afropay-ng");
+      const anchor = await request(app).get("/api/v1/anchors/ngnc-africa");
       expect(anchor.status).toBe(200);
       expect(anchor.body.data.reliability.sampleCount).toBe(1);
       expect(anchor.body.data.reliability.uptimePct).toBe(100);
@@ -122,7 +159,7 @@ describe("@corridor-radar/api", () => {
 
       repo.recordQuoteSnapshot({
         corridorId: "USD-NGN",
-        anchorId: "afropay-ng",
+        anchorId: "ngnc-africa",
         effectiveRate: 1560,
         midMarketRate: 1580,
         spreadBps: 127,
@@ -134,7 +171,7 @@ describe("@corridor-radar/api", () => {
       expect(hist.body.data).toHaveLength(1);
       expect(hist.body.data[0].spreadBps).toBe(127);
 
-      const anchorHist = await request(app).get("/api/v1/anchors/afropay-ng/history?days=30");
+      const anchorHist = await request(app).get("/api/v1/anchors/ngnc-africa/history?days=30");
       expect(anchorHist.status).toBe(200);
       expect(anchorHist.body.data.quotes).toHaveLength(1);
     } finally {

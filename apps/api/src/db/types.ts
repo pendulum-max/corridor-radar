@@ -1,4 +1,4 @@
-import type { ReliabilityMetrics } from "@corridor-radar/core";
+import type { LiveAnchorMetadata, ReliabilityMetrics } from "@corridor-radar/core";
 
 export interface AnchorProbeRecord {
   id: string;
@@ -47,6 +47,9 @@ export interface CorridorRepository {
   recordProbe(input: Omit<AnchorProbeRecord, "id" | "checkedAt">): AnchorProbeRecord;
   listProbes(anchorId: string, limit?: number): AnchorProbeRecord[];
   getReliabilityMetrics(anchorId: string, fallbackScore: number): ReliabilityMetrics;
+
+  upsertAnchorMetadata(meta: Omit<LiveAnchorMetadata, "updatedAt">): LiveAnchorMetadata;
+  listAnchorMetadata(): LiveAnchorMetadata[];
 
   recordQuoteSnapshot(input: Omit<QuoteHistoryRecord, "id" | "recordedAt">): QuoteHistoryRecord;
   listQuoteHistory(options: {
