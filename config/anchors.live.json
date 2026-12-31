@@ -1,17 +1,134 @@
 [
   {
-    "id": "stellar-testanchor",
-    "name": "Stellar Reference Anchor (Testnet)",
-    "domain": "testanchor.stellar.org",
-    "homeUrl": "https://testanchor.stellar.org",
-    "regions": ["africa", "latam", "asia", "europe"],
-    "supportedSep": ["SEP-1", "SEP-6", "SEP-10", "SEP-12", "SEP-24", "SEP-31", "SEP-38"],
-    "depositAssets": ["USDC", "USDT0"],
-    "withdrawAssets": ["NGN", "KES", "BRL", "PHP", "USD", "EURC"],
+    "id": "ngnc-africa",
+    "name": "NGNC Link (NGN / GHS / KES)",
+    "domain": "ngnc.online",
+    "homeUrl": "https://ngnc.online",
+    "regions": ["africa"],
+    "supportedSep": ["SEP-1", "SEP-10", "SEP-24"],
+    "depositAssets": ["USDC", "NGNC"],
+    "withdrawAssets": ["NGN", "GHS", "KES"],
     "depositFee": { "fixedFee": 0.5, "percentFee": 0.002, "minAmount": 10, "maxAmount": 25000 },
-    "withdrawFee": { "fixedFee": 1.0, "percentFee": 0.004, "minAmount": 10, "maxAmount": 15000 },
+    "withdrawFee": { "fixedFee": 0.5, "percentFee": 0.004, "minAmount": 10, "maxAmount": 15000 },
+    "typicalEtaMinutes": 6,
+    "indicativeSpreadBps": 85,
+    "baselineReliability": 94,
+    "anchorAssetMap": {
+      "NGN": {
+        "code": "NGNC",
+        "issuer": "GASBV6W7GGED66MXEVC7YZHTWWYMSVYEY35USF2HJZBLABLYIFQGXZY6"
+      },
+      "GHS": {
+        "code": "GHSC",
+        "issuer": "GASBV6W7GGED66MXEVC7YZHTWWYMSVYEY35USF2HJZBLABLYIFQGXZY6"
+      },
+      "KES": {
+        "code": "KESC",
+        "issuer": "GASBV6W7GGED66MXEVC7YZHTWWYMSVYEY35USF2HJZBLABLYIFQGXZY6"
+      }
+    }
+  },
+  {
+    "id": "mykobo-eu",
+    "name": "Mykobo SEPA (EUR / EURC)",
+    "domain": "mykobo.co",
+    "homeUrl": "https://mykobo.co",
+    "regions": ["europe", "stablecoins"],
+    "supportedSep": ["SEP-1", "SEP-6", "SEP-10", "SEP-12", "SEP-24"],
+    "depositAssets": ["EUR", "EURC", "USDC"],
+    "withdrawAssets": ["EUR", "EURC"],
+    "depositFee": { "fixedFee": 0, "percentFee": 0.001, "minAmount": 10, "maxAmount": 50000 },
+    "withdrawFee": { "fixedFee": 0.5, "percentFee": 0.002, "minAmount": 10, "maxAmount": 50000 },
     "typicalEtaMinutes": 5,
-    "indicativeSpreadBps": 80,
-    "baselineReliability": 96
+    "indicativeSpreadBps": 40,
+    "baselineReliability": 96,
+    "anchorAssetMap": {
+      "EUR": {
+        "code": "EURC",
+        "issuer": "GAQRF3UGHBT6JYQZ7YSUYCIYWAF4T2SAA5237Q5LIQYJOHHFAWDXZ7NM"
+      },
+      "EURC": {
+        "code": "EURC",
+        "issuer": "GAQRF3UGHBT6JYQZ7YSUYCIYWAF4T2SAA5237Q5LIQYJOHHFAWDXZ7NM"
+      }
+    }
+  },
+  {
+    "id": "ntokens-br",
+    "name": "nTokens Brazil (BRL)",
+    "domain": "ntokens.com",
+    "homeUrl": "https://ntokens.com",
+    "regions": ["latam"],
+    "supportedSep": ["SEP-1", "SEP-6", "SEP-10", "SEP-24", "SEP-31"],
+    "depositAssets": ["USDC", "BRL"],
+    "withdrawAssets": ["BRL"],
+    "depositFee": { "fixedFee": 0.25, "percentFee": 0.002, "minAmount": 10, "maxAmount": 25000 },
+    "withdrawFee": { "fixedFee": 0.75, "percentFee": 0.004, "minAmount": 10, "maxAmount": 15000 },
+    "typicalEtaMinutes": 7,
+    "indicativeSpreadBps": 90,
+    "baselineReliability": 93,
+    "anchorAssetMap": {
+      "BRL": { "code": "BRL", "issuer": "GDVKY2GU2DRXWTBEYJJWSFXIGBZV6AZNBVVSUHEPZI54LIS6BA7DVVSP" }
+    }
+  },
+  {
+    "id": "moneygram-access",
+    "name": "MoneyGram Access (Cash Ramps)",
+    "domain": "stellar.moneygram.com",
+    "homeUrl": "https://www.moneygram.com",
+    "regions": ["africa", "latam", "asia", "europe"],
+    "supportedSep": ["SEP-1", "SEP-10", "SEP-24"],
+    "depositAssets": ["USD", "USDC"],
+    "withdrawAssets": ["USD", "MXN", "PHP", "KES", "NGN", "INR", "BRL"],
+    "depositFee": { "fixedFee": 0, "percentFee": 0.005, "minAmount": 10, "maxAmount": 10000 },
+    "withdrawFee": { "fixedFee": 1.5, "percentFee": 0.015, "minAmount": 10, "maxAmount": 10000 },
+    "typicalEtaMinutes": 15,
+    "indicativeSpreadBps": 150,
+    "baselineReliability": 97
+  },
+  {
+    "id": "ultrastellar-global",
+    "name": "Ultra Stellar (USDC / yUSDC / EURC)",
+    "domain": "ultrastellar.com",
+    "homeUrl": "https://ultrastellar.com",
+    "regions": ["europe", "stablecoins"],
+    "supportedSep": ["SEP-1", "SEP-6", "SEP-10", "SEP-24"],
+    "depositAssets": ["USDC", "yUSDC"],
+    "withdrawAssets": ["USDC", "USD", "EURC"],
+    "depositFee": { "fixedFee": 0, "percentFee": 0.001, "minAmount": 10, "maxAmount": 100000 },
+    "withdrawFee": { "fixedFee": 0.2, "percentFee": 0.0015, "minAmount": 10, "maxAmount": 100000 },
+    "typicalEtaMinutes": 3,
+    "indicativeSpreadBps": 35,
+    "baselineReliability": 98
+  },
+  {
+    "id": "alfredpay-latam",
+    "name": "AlfredPay LatAm (BRL / MXN / ARS)",
+    "domain": "alfredpay.io",
+    "homeUrl": "https://alfredpay.io",
+    "regions": ["latam"],
+    "supportedSep": ["SEP-1", "SEP-10", "SEP-12", "SEP-24", "SEP-38"],
+    "depositAssets": ["USDC", "USD"],
+    "withdrawAssets": ["BRL", "MXN", "ARS", "USD"],
+    "depositFee": { "fixedFee": 0.25, "percentFee": 0.002, "minAmount": 10, "maxAmount": 50000 },
+    "withdrawFee": { "fixedFee": 0.75, "percentFee": 0.004, "minAmount": 10, "maxAmount": 30000 },
+    "typicalEtaMinutes": 5,
+    "indicativeSpreadBps": 75,
+    "baselineReliability": 94
+  },
+  {
+    "id": "clickpesa-africa",
+    "name": "ClickPesa East Africa (KES / NGN / GHS)",
+    "domain": "clickpesa.com",
+    "homeUrl": "https://clickpesa.com",
+    "regions": ["africa"],
+    "supportedSep": ["SEP-1", "SEP-10", "SEP-24", "SEP-31", "SEP-38"],
+    "depositAssets": ["USDC"],
+    "withdrawAssets": ["KES", "NGN", "GHS"],
+    "depositFee": { "fixedFee": 0.5, "percentFee": 0.003, "minAmount": 5, "maxAmount": 20000 },
+    "withdrawFee": { "fixedFee": 0.5, "percentFee": 0.005, "minAmount": 5, "maxAmount": 10000 },
+    "typicalEtaMinutes": 8,
+    "indicativeSpreadBps": 110,
+    "baselineReliability": 91
   }
 ]
