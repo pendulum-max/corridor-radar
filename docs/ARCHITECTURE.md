@@ -7,14 +7,14 @@ Every `GET /api/v1/routes` query executes a deterministic pipeline inside `packa
 ```text
 Send Amount (from, sourceChain)
   │
-  ├─ 1. Optional Cross-Chain Bridge Hop (Circle CCTP / Axelar / LayerZero)
-  │      subtracts bridge fixed + % fee, adds bridge ETA
+  ├─ 1. Optional Cross-Chain Bridge Hop (Allbridge Core / Axelar / LayerZero)
+  │      queries live Allbridge token-info when reachable; subtracts bridge fee, adds ETA
   │
   ├─ 2. On-Ramp Leg
-  │      subtracts anchor deposit fixed + % fee
+  │      applies live SEP-6/24 /info fees & limits when persisted (or anchor fallback)
   │
-  ├─ 3. FX Conversion Leg (FxVenueAdapter)
-  │      tries live Horizon /paths/strict-send; falls back to oracle * (1 - indicativeSpreadBps)
+  ├─ 3. FX Conversion Leg (SEP-38 -> FxVenueAdapter -> Indicative)
+  │      tries live SEP-38 /price, then Soroswap / Horizon /paths/strict-send; falls back to oracle * (1 - indicativeSpreadBps)
   │
   ├─ 4. Off-Ramp Leg
   │      subtracts anchor withdrawal fixed + % fee
@@ -27,7 +27,7 @@ Send Amount (from, sourceChain)
   │
   └─ 7. Ranking & Wallet Handoff
          sorts by best_value | fastest | most_reliable
-         attaches deep-links for Anchor, Varial, and MetaMask
+         attaches anchor URL, live SEP-24 endpoint, SEP-7 URI, and Stellar.Expert link
 ```
 
 ### Weighted Composite Score (`most_reliable` mode)
@@ -53,11 +53,12 @@ export interface OracleAdapter {
 }
 ```
 
-The API wires `CompositeOracleAdapter` in priority order **`Reflector → Pyth → Indicative`**:
+The API wires `CompositeOracleAdapter` in priority order **`Reflector → Pyth → OpenER → Indicative`**:
 
-- `ReflectorOracleAdapter` (`REFLECTOR_ORACLE_URL`) supports Stellar-native FX feeds.
-- `PythOracleAdapter` (`PYTH_HERMES_URL`) queries live Pyth Hermes feeds.
-- `IndicativeOracleAdapter` provides fallback reference rates for unsupported pairs or network failures.
+- `ReflectorOracleAdapter` (`SOROBAN_RPC_URL` + `REFLECTOR_FX_CONTRACT_ID`, or `REFLECTOR_ORACLE_URL` HTTP proxy) queries Stellar-native SEP-40 FX feeds directly on-chain.
+- `PythOracleAdapter` (`PYTH_HERMES_URL`) queries live Pyth Hermes feeds (correctly handling `FX.EUR/USD` vs `FX.USD/XXX` feed orientations).
+- `OpenErApiOracleAdapter` (`OPEN_ER_API_URL`) provides live keyless FX rates for emerging-market currencies (`NGN`, `KES`, `GHS`, `ARS`, etc.).
+- `IndicativeOracleAdapter` provides fallback reference rates when all live feeds are unreachable.
 
 ### `FxVenueAdapter` (`packages/core/src/venues/types.ts`)
 
