@@ -1,33 +1,38 @@
 import type { HandoffLinks } from "./types";
+import { resolveStellarAsset } from "./venues/horizon";
 
 /**
- * Build deep-link handoff URLs for the anchor, Varial (formerly Freighter),
- * and MetaMask Stellar support.
+ * Build standards-compliant Stellar handoff links:
+ * - Clean anchor URL
+ * - Live SEP-24 interactive endpoint (when discovered)
+ * - SEP-7 `web+stellar:pay` URI for compatible wallets (Freighter, Lobstr, Beans, etc.)
+ * - Stellar.Expert asset verification link
  */
 export function buildHandoffLinks(input: {
   anchorHomeUrl: string;
-  from: string;
-  to: string;
+  sep24Endpoint?: string | null;
   amount: number;
   stablecoin: string;
 }): HandoffLinks {
-  const anchorUrl = new URL(input.anchorHomeUrl);
-  anchorUrl.searchParams.set("from", input.from);
-  anchorUrl.searchParams.set("to", input.to);
-  anchorUrl.searchParams.set("amount", String(input.amount));
-  anchorUrl.searchParams.set("asset", input.stablecoin);
-
-  const params = new URLSearchParams({
-    network: "stellar",
-    from: input.from,
-    to: input.to,
-    amount: String(input.amount),
-    asset: input.stablecoin,
+  const resolved = resolveStellarAsset(input.stablecoin);
+  const sep7Params = new URLSearchParams({
+    amount: input.amount.toFixed(7).replace(/\.?0+$/, ""),
+    memo: "corridor-radar",
   });
+  if (resolved && resolved.type !== "native" && resolved.issuer) {
+    sep7Params.set("asset_code", resolved.code);
+    sep7Params.set("asset_issuer", resolved.issuer);
+  }
+
+  const stellarExpertUrl =
+    resolved && resolved.type !== "native" && resolved.issuer
+      ? `https://stellar.expert/explorer/public/asset/${resolved.code}-${resolved.issuer}`
+      : null;
 
   return {
-    anchorUrl: anchorUrl.toString(),
-    varial: `https://varial.wallet/send?${params.toString()}`,
-    metamask: `https://link.metamask.io/stellar/transfer?${params.toString()}`,
+    anchorUrl: input.anchorHomeUrl,
+    sep24Endpoint: input.sep24Endpoint ?? null,
+    sep7Uri: `web+stellar:pay?${sep7Params.toString()}`,
+    stellarExpertUrl,
   };
 }

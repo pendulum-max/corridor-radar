@@ -12,12 +12,12 @@ export interface BridgeLegOption {
 
 export const CROSS_CHAIN_BRIDGES: readonly BridgeLegOption[] = [
   {
-    provider: "circle_cctp",
-    label: "Circle CCTP",
+    provider: "allbridge_core",
+    label: "Allbridge Core",
     sourceChains: ["base", "arbitrum", "ethereum", "polygon", "solana"],
     supportedAssets: ["USDC", "EURC"],
-    fixedFeeUsd: 0.15,
-    percentFee: 0,
+    fixedFeeUsd: 0.3,
+    percentFee: 0.001,
     etaMinutes: 3,
   },
   {
